@@ -1,0 +1,23 @@
+workflows:
+  ios-unsigned:
+    name: iOS Unsigned Build (for Sideloadly)
+    instance_type: mac_mini_m1
+    environment:
+      flutter: stable
+      xcode: latest
+    scripts:
+      - name: Install dependencies
+        script: |
+          flutter packages pub get
+      - name: Build iOS unsigned IPA
+        script: |
+          # هنبني النسخة بدون توقيع
+          flutter build ios --release --no-codesign
+          
+          # هنضغط الأبلكيشن لـ IPA 
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          mv Runner.app Payload/
+          zip -q -r app.ipa Payload
+    artifacts:
+      - build/ios/iphoneos/app.ipa
