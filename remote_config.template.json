@@ -1,0 +1,55 @@
+{
+  "conditions": [],
+  "parameters": {
+    "culture_lab_enabled": {
+      "defaultValue": {"value": "true"},
+      "description": "Turns Culture Lab entry points on or off.",
+      "valueType": "BOOLEAN"
+    },
+    "outside_run_enabled": {
+      "defaultValue": {"value": "true"},
+      "description": "Turns Outside Run entry points on or off.",
+      "valueType": "BOOLEAN"
+    },
+    "hospitality_enabled": {
+      "defaultValue": {"value": "true"},
+      "description": "Turns employee hospitality entry points on or off.",
+      "valueType": "BOOLEAN"
+    },
+    "funny_sounds_enabled": {
+      "defaultValue": {"value": "true"},
+      "description": "Master release switch for short funny action cues.",
+      "valueType": "BOOLEAN"
+    },
+    "privacy_analytics_enabled": {
+      "defaultValue": {"value": "false"},
+      "description": "Opt-in aggregate action analytics. Keep false until privacy approval.",
+      "valueType": "BOOLEAN"
+    },
+    "club_accent_hex": {
+      "defaultValue": {"value": "#D90077"},
+      "description": "Six-digit app accent color.",
+      "valueType": "STRING"
+    },
+    "barista_lines_json": {
+      "defaultValue": {"value": "[]"},
+      "description": "Optional JSON array of 8-160 character Egyptian barista lines.",
+      "valueType": "JSON"
+    },
+    "guest_portal_base_url": {
+      "defaultValue": {"value": "https://fomo-pantry.web.app/#/guest"},
+      "description": "Permanent HTTPS office entry URL; temporary passes append session credentials.",
+      "valueType": "STRING"
+    },
+    "daily_poll_question": {
+      "defaultValue": {"value": "AUTO"},
+      "description": "AUTO rotates Egyptian poll templates; any other value overrides today's question.",
+      "valueType": "STRING"
+    },
+    "daily_poll_options_json": {
+      "defaultValue": {"value": "AUTO"},
+      "description": "AUTO rotates matching options; otherwise provide a JSON array of exactly three strings.",
+      "valueType": "STRING"
+    }
+  }
+}

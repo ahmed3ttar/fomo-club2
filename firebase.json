@@ -1,0 +1,55 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "remoteconfig": {
+    "template": "remote_config.template.json"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    }
+  ],
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {"source": "**", "destination": "/index.html"}
+    ]
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "fomo-pantry",
+          "appId": "1:872077737474:android:d8bd6e287148bfd02b311b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "fomo-pantry",
+          "configurations": {
+            "android": "1:872077737474:android:d8bd6e287148bfd02b311b",
+            "ios": "1:872077737474:ios:3ce8ed04bdb103702b311b",
+            "macos": "1:872077737474:ios:3ce8ed04bdb103702b311b",
+            "web": "1:872077737474:web:df9843af5e88a8ba2b311b",
+            "windows": "1:872077737474:web:23c5ed58a6cdcbb82b311b"
+          }
+        }
+      }
+    }
+  }
+}

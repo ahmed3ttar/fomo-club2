@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "872077737474",
+    "project_id": "fomo-pantry",
+    "storage_bucket": "fomo-pantry.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:872077737474:android:d8bd6e287148bfd02b311b",
+        "android_client_info": {
+          "package_name": "com.example.fomo_pantry"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4nacCBRcS5giI2Xvv6hjLvCi9lk1fx28"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,1578 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function activeUser() {
+      return signedIn() && ownProfile().data.active == true;
+    }
+
+    function hasRole(role) {
+      return activeUser() && ownProfile().data.role == role;
+    }
+
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    function isPantryStaff() {
+      // The Flutter model still recognizes the two Milestone 1 role values.
+      // Keep security routing aligned until every old profile is migrated.
+      return hasRole('pantry') ||
+        hasRole('office_boy') ||
+        hasRole('officeboy') ||
+        isAdmin();
+    }
+
+    function guestAccessActive() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/guest_access/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/guest_access/$(request.auth.uid)).data.user_id == request.auth.uid &&
+        get(/databases/$(database)/documents/guest_access/$(request.auth.uid)).data.expires_at is timestamp &&
+        get(/databases/$(database)/documents/guest_access/$(request.auth.uid)).data.expires_at > request.time;
+    }
+
+    function guestAccessFor(sessionId) {
+      return guestAccessActive() &&
+        get(/databases/$(database)/documents/guest_access/$(request.auth.uid)).data.session_id == sessionId;
+    }
+
+    function validRole(role) {
+      return role in ['employee', 'pantry', 'admin'];
+    }
+
+    function validIngredientStock() {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'name', 'is_available', 'sort_order', 'quantity', 'unit',
+          'reorder_level', 'category', 'updated_at'
+        ]) &&
+        data.name is string &&
+        data.name.size() > 0 &&
+        data.name.size() <= 100 &&
+        data.is_available is bool &&
+        data.sort_order is int &&
+        data.quantity is number &&
+        data.quantity >= 0 &&
+        data.quantity <= 100000 &&
+        data.is_available == (data.quantity > 0) &&
+        data.unit is string &&
+        data.unit.size() > 0 &&
+        data.unit.size() <= 24 &&
+        data.reorder_level is number &&
+        data.reorder_level >= 0 &&
+        data.reorder_level <= 100000 &&
+        data.category is string &&
+        data.category.size() > 0 &&
+        data.category.size() <= 40 &&
+        data.updated_at == request.time;
+    }
+
+    function validCatalogItem() {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'name', 'description', 'category', 'image_asset', 'sort_order',
+          'ingredient_ids', 'sizes', 'variants', 'sugars', 'milks',
+          'temperatures', 'moods', 'is_active', 'inventory_available',
+          'is_signature', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'description', 'category', 'image_asset', 'sort_order',
+          'ingredient_ids', 'sizes', 'variants', 'sugars', 'milks',
+          'temperatures', 'moods', 'is_active', 'inventory_available',
+          'is_signature', 'updated_at', 'seed_version'
+        ]) &&
+        data.name is string &&
+        data.name.size() >= 2 &&
+        data.name.size() <= 100 &&
+        data.description is string &&
+        data.description.size() > 0 &&
+        data.description.size() <= 240 &&
+        data.category in [
+          'hot', 'cold', 'energy', 'water', 'snacks', 'biscuits', 'specials'
+        ] &&
+        data.image_asset is string &&
+        data.image_asset.size() > 0 &&
+        data.image_asset.size() <= 500 &&
+        data.sort_order is int &&
+        data.sort_order >= 0 &&
+        data.sort_order <= 100000 &&
+        data.ingredient_ids is list &&
+        data.ingredient_ids.size() > 0 &&
+        data.ingredient_ids.size() <= 20 &&
+        data.sizes is list && data.sizes.size() <= 20 &&
+        data.variants is list && data.variants.size() <= 20 &&
+        data.sugars is list && data.sugars.size() <= 20 &&
+        data.milks is list && data.milks.size() <= 20 &&
+        data.temperatures is list && data.temperatures.size() <= 20 &&
+        data.moods is list &&
+        data.moods.size() <= 3 &&
+        data.moods.hasOnly(['focus', 'exhausted', 'chilling']) &&
+        data.is_active is bool &&
+        data.inventory_available is bool &&
+        data.is_signature is bool &&
+        data.updated_at == request.time;
+    }
+
+    function validMoneyMinor(value) {
+      return value is int && value >= 0 && value <= 10000000;
+    }
+
+    function validInvoiceMinor(value) {
+      return value is int && value >= 0 && value <= 50000000;
+    }
+
+    function validGroupRunCreate() {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'restaurant_name', 'organizer_id', 'organizer_name',
+          'organizer_email', 'closes_at', 'status', 'participant_ids',
+          'participant_count', 'paid_count', 'delivery_fee_minor',
+          'tax_minor', 'discount_minor', 'other_fees_minor',
+          'settled_subtotal_minor', 'settled_total_minor',
+          'settlement_version', 'last_payment_user_id',
+          'last_payment_actor_id', 'created_at', 'updated_at',
+          'locked_at', 'settled_at', 'cancelled_at'
+        ]) &&
+        data.keys().hasOnly([
+          'restaurant_name', 'organizer_id', 'organizer_name',
+          'organizer_email', 'closes_at', 'status', 'participant_ids',
+          'participant_count', 'paid_count', 'delivery_fee_minor',
+          'tax_minor', 'discount_minor', 'other_fees_minor',
+          'settled_subtotal_minor', 'settled_total_minor',
+          'settlement_version', 'last_payment_user_id',
+          'last_payment_actor_id', 'created_at', 'updated_at',
+          'locked_at', 'settled_at', 'cancelled_at'
+        ]) &&
+        data.restaurant_name is string &&
+        data.restaurant_name.size() >= 2 &&
+        data.restaurant_name.size() <= 80 &&
+        data.organizer_id == request.auth.uid &&
+        data.organizer_name is string &&
+        data.organizer_name.size() > 0 &&
+        data.organizer_name.size() <= 80 &&
+        data.organizer_email == request.auth.token.email &&
+        data.closes_at is timestamp &&
+        data.closes_at > request.time &&
+        data.status == 'open' &&
+        data.participant_ids is list &&
+        data.participant_ids.size() == 0 &&
+        data.participant_count == 0 &&
+        data.paid_count == 0 &&
+        validMoneyMinor(data.delivery_fee_minor) &&
+        validMoneyMinor(data.tax_minor) &&
+        validMoneyMinor(data.discount_minor) &&
+        validMoneyMinor(data.other_fees_minor) &&
+        data.settled_subtotal_minor == 0 &&
+        data.settled_total_minor == 0 &&
+        data.settlement_version == 0 &&
+        data.last_payment_user_id == '' &&
+        data.last_payment_actor_id == '' &&
+        data.created_at == request.time &&
+        data.updated_at == request.time &&
+        data.locked_at == null &&
+        data.settled_at == null &&
+        data.cancelled_at == null;
+    }
+
+    function isRunOrganizer(runId) {
+      return activeUser() &&
+        get(/databases/$(database)/documents/group_runs/$(runId))
+          .data.organizer_id == request.auth.uid;
+    }
+
+    function validRunRosterUpdate(runId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      return activeUser() &&
+        before.status == 'open' &&
+        before.closes_at > request.time &&
+        before.participant_count == before.participant_ids.size() &&
+        after.participant_count == after.participant_ids.size() &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys()
+          .hasOnly(['participant_ids', 'participant_count', 'updated_at']) &&
+        after.participant_ids is list &&
+        (
+          (
+            after.participant_ids.size() == before.participant_ids.size() + 1 &&
+            after.participant_ids.size() <= 50 &&
+            after.participant_ids.hasAll(before.participant_ids) &&
+            request.auth.uid in after.participant_ids &&
+            !(request.auth.uid in before.participant_ids) &&
+            existsAfter(
+              /databases/$(database)/documents/group_runs/$(runId)/participants/$(request.auth.uid)
+            ) &&
+            getAfter(
+              /databases/$(database)/documents/group_runs/$(runId)/participants/$(request.auth.uid)
+            ).data.user_id == request.auth.uid &&
+            after.participant_count == before.participant_count + 1
+          ) ||
+          (
+            after.participant_ids.size() == before.participant_ids.size() - 1 &&
+            before.participant_ids.hasAll(after.participant_ids) &&
+            request.auth.uid in before.participant_ids &&
+            !(request.auth.uid in after.participant_ids) &&
+            !existsAfter(
+              /databases/$(database)/documents/group_runs/$(runId)/participants/$(request.auth.uid)
+            ) &&
+            after.participant_count == before.participant_count - 1
+          )
+        );
+    }
+
+    function validRunCostUpdate(runId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      return (isRunOrganizer(runId) || isAdmin()) &&
+        before.status == 'open' &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys().hasOnly([
+          'delivery_fee_minor', 'tax_minor', 'discount_minor',
+          'other_fees_minor', 'updated_at'
+        ]) &&
+        validMoneyMinor(after.delivery_fee_minor) &&
+        validMoneyMinor(after.tax_minor) &&
+        validMoneyMinor(after.discount_minor) &&
+        validMoneyMinor(after.other_fees_minor);
+    }
+
+    function validRunLock(runId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      return (isRunOrganizer(runId) || isAdmin()) &&
+        before.status == 'open' &&
+        after.status == 'locked' &&
+        after.diff(before).affectedKeys().hasOnly([
+          'status', 'participant_count', 'paid_count',
+          'settled_subtotal_minor', 'settled_total_minor',
+          'settlement_version', 'locked_at', 'settled_at',
+          'last_payment_user_id', 'last_payment_actor_id', 'updated_at'
+        ]) &&
+        before.participant_count == before.participant_ids.size() &&
+        after.participant_count == before.participant_ids.size() &&
+        after.participant_count > 0 &&
+        after.paid_count == 0 &&
+        after.settled_subtotal_minor is int &&
+        after.settled_subtotal_minor > 0 &&
+        after.settled_total_minor is int &&
+        after.settlement_version == before.settlement_version + 1 &&
+        after.discount_minor <=
+          after.settled_subtotal_minor + after.delivery_fee_minor +
+          after.tax_minor + after.other_fees_minor &&
+        after.settled_total_minor ==
+          after.settled_subtotal_minor + after.delivery_fee_minor +
+          after.tax_minor + after.other_fees_minor - after.discount_minor &&
+        after.locked_at == request.time &&
+        after.settled_at == null &&
+        after.last_payment_user_id == '' &&
+        after.last_payment_actor_id == '' &&
+        after.updated_at == request.time;
+    }
+
+    function validRunCancel(runId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      return (isRunOrganizer(runId) || isAdmin()) &&
+        before.status == 'open' &&
+        after.status == 'cancelled' &&
+        after.cancelled_at == request.time &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys()
+          .hasOnly(['status', 'cancelled_at', 'updated_at']);
+    }
+
+    function validRunPaymentProgress(runId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let participantPath = /databases/$(database)/documents/group_runs/$(runId)/participants/$(after.last_payment_user_id);
+      let participantBefore = get(participantPath).data;
+      let participantAfter = getAfter(participantPath).data;
+      let paidAdded = participantBefore.is_paid == false &&
+        participantAfter.is_paid == true &&
+        after.paid_count == before.paid_count + 1;
+      let paidRemoved = participantBefore.is_paid == true &&
+        participantAfter.is_paid == false &&
+        after.paid_count == before.paid_count - 1;
+      return activeUser() &&
+        before.status in ['locked', 'settled'] &&
+        after.diff(before).affectedKeys().hasOnly([
+          'status', 'paid_count', 'settled_at', 'last_payment_user_id',
+          'last_payment_actor_id', 'updated_at'
+        ]) &&
+        after.last_payment_user_id is string &&
+        after.last_payment_user_id.size() > 0 &&
+        after.last_payment_user_id in before.participant_ids &&
+        after.last_payment_actor_id == request.auth.uid &&
+        (
+          request.auth.uid == after.last_payment_user_id ||
+          request.auth.uid == before.organizer_id ||
+          isAdmin()
+        ) &&
+        participantBefore.user_id == after.last_payment_user_id &&
+        participantAfter.user_id == after.last_payment_user_id &&
+        (paidAdded || paidRemoved) &&
+        after.paid_count >= 0 &&
+        after.paid_count <= after.participant_count &&
+        after.updated_at == request.time &&
+        (
+          (
+            after.participant_count > 0 &&
+            after.paid_count == after.participant_count &&
+            after.status == 'settled' &&
+            after.settled_at == request.time
+          ) ||
+          (
+            after.paid_count < after.participant_count &&
+            after.status == 'locked' &&
+            after.settled_at == null
+          )
+        );
+    }
+
+    function validParticipantShape(data, participantId) {
+      return data.keys().hasAll([
+          'user_id', 'user_name', 'order_summary', 'subtotal_minor',
+          'payment_method', 'is_paid', 'delivery_share_minor',
+          'tax_share_minor', 'discount_share_minor',
+          'other_fees_share_minor', 'total_minor', 'settlement_version',
+          'created_at', 'updated_at', 'paid_at'
+        ]) &&
+        data.keys().hasOnly([
+          'user_id', 'user_name', 'order_summary', 'subtotal_minor',
+          'payment_method', 'is_paid', 'delivery_share_minor',
+          'tax_share_minor', 'discount_share_minor',
+          'other_fees_share_minor', 'total_minor', 'settlement_version',
+          'created_at', 'updated_at', 'paid_at'
+        ]) &&
+        data.user_id == participantId &&
+        data.user_name is string &&
+        data.user_name.size() > 0 &&
+        data.user_name.size() <= 80 &&
+        data.order_summary is string &&
+        data.order_summary.size() >= 2 &&
+        data.order_summary.size() <= 180 &&
+        validMoneyMinor(data.subtotal_minor) &&
+        data.subtotal_minor > 0 &&
+        data.payment_method in ['cash', 'instapay'] &&
+        data.is_paid is bool &&
+        validMoneyMinor(data.delivery_share_minor) &&
+        validMoneyMinor(data.tax_share_minor) &&
+        validMoneyMinor(data.discount_share_minor) &&
+        validMoneyMinor(data.other_fees_share_minor) &&
+        validInvoiceMinor(data.total_minor) &&
+        data.settlement_version is int &&
+        data.settlement_version >= 0;
+    }
+
+    function validParticipantCreate(runId, participantId) {
+      let data = request.resource.data;
+      let runPath = /databases/$(database)/documents/group_runs/$(runId);
+      let runBefore = get(runPath).data;
+      let runAfter = getAfter(runPath).data;
+      return activeUser() &&
+        participantId == request.auth.uid &&
+        validParticipantShape(data, participantId) &&
+        runBefore.status == 'open' &&
+        runBefore.closes_at > request.time &&
+        !(participantId in runBefore.participant_ids) &&
+        participantId in runAfter.participant_ids &&
+        runAfter.participant_count == runBefore.participant_count + 1 &&
+        data.is_paid == false &&
+        data.delivery_share_minor == 0 &&
+        data.tax_share_minor == 0 &&
+        data.discount_share_minor == 0 &&
+        data.other_fees_share_minor == 0 &&
+        data.total_minor == data.subtotal_minor &&
+        data.settlement_version == 0 &&
+        data.created_at == request.time &&
+        data.updated_at == request.time &&
+        data.paid_at == null;
+    }
+
+    function validParticipantOrderUpdate(runId, participantId) {
+      let after = request.resource.data;
+      let run = get(/databases/$(database)/documents/group_runs/$(runId)).data;
+      return activeUser() &&
+        participantId == request.auth.uid &&
+        run.status == 'open' &&
+        run.closes_at > request.time &&
+        participantId in run.participant_ids &&
+        validParticipantShape(after, participantId) &&
+        after.diff(resource.data).affectedKeys().hasOnly([
+          'order_summary', 'subtotal_minor', 'payment_method',
+          'total_minor', 'updated_at'
+        ]) &&
+        after.is_paid == false &&
+        after.delivery_share_minor == 0 &&
+        after.tax_share_minor == 0 &&
+        after.discount_share_minor == 0 &&
+        after.other_fees_share_minor == 0 &&
+        after.total_minor == after.subtotal_minor &&
+        after.settlement_version == 0 &&
+        after.updated_at == request.time;
+    }
+
+    function validParticipantDelete(runId, participantId) {
+      let runPath = /databases/$(database)/documents/group_runs/$(runId);
+      let runBefore = get(runPath).data;
+      let runAfter = getAfter(runPath).data;
+      return activeUser() &&
+        participantId == request.auth.uid &&
+        runBefore.status == 'open' &&
+        runBefore.closes_at > request.time &&
+        participantId in runBefore.participant_ids &&
+        !(participantId in runAfter.participant_ids) &&
+        runAfter.participant_count == runBefore.participant_count - 1;
+    }
+
+    function validParticipantSettlement(runId, participantId) {
+      let after = request.resource.data;
+      let runAfter = getAfter(/databases/$(database)/documents/group_runs/$(runId)).data;
+      return (isRunOrganizer(runId) || isAdmin()) &&
+        runAfter.status == 'locked' &&
+        validParticipantShape(after, participantId) &&
+        after.diff(resource.data).affectedKeys().hasOnly([
+          'delivery_share_minor', 'tax_share_minor',
+          'discount_share_minor', 'other_fees_share_minor',
+          'total_minor', 'settlement_version', 'is_paid', 'paid_at',
+          'updated_at'
+        ]) &&
+        after.settlement_version == resource.data.settlement_version + 1 &&
+        after.settlement_version == runAfter.settlement_version &&
+        after.discount_share_minor <=
+          after.subtotal_minor + after.delivery_share_minor +
+          after.tax_share_minor + after.other_fees_share_minor &&
+        after.total_minor ==
+          after.subtotal_minor + after.delivery_share_minor +
+          after.tax_share_minor + after.other_fees_share_minor -
+          after.discount_share_minor &&
+        after.is_paid == false &&
+        after.paid_at == null &&
+        after.updated_at == request.time;
+    }
+
+    function validParticipantPayment(runId, participantId) {
+      let after = request.resource.data;
+      let runBefore = get(/databases/$(database)/documents/group_runs/$(runId)).data;
+      let runAfter = getAfter(/databases/$(database)/documents/group_runs/$(runId)).data;
+      return activeUser() &&
+        runBefore.status in ['locked', 'settled'] &&
+        (
+          request.auth.uid == participantId ||
+          request.auth.uid == runBefore.organizer_id ||
+          isAdmin()
+        ) &&
+        validParticipantShape(after, participantId) &&
+        after.diff(resource.data).affectedKeys()
+          .hasOnly(['is_paid', 'paid_at', 'updated_at']) &&
+        after.is_paid != resource.data.is_paid &&
+        runAfter.last_payment_user_id == participantId &&
+        runAfter.last_payment_actor_id == request.auth.uid &&
+        after.updated_at == request.time &&
+        (
+          (after.is_paid == true && after.paid_at == request.time) ||
+          (after.is_paid == false && after.paid_at == null)
+        );
+    }
+
+    function validCultureMember(memberId) {
+      let data = request.resource.data;
+      let userPath = /databases/$(database)/documents/users/$(memberId);
+      return exists(userPath) &&
+        get(userPath).data.active == true &&
+        data.keys().hasAll(['user_id', 'display_name', 'updated_at']) &&
+        data.keys().hasOnly(['user_id', 'display_name', 'updated_at']) &&
+        data.user_id == memberId &&
+        data.display_name is string &&
+        data.display_name.size() > 0 &&
+        data.display_name.size() <= 80 &&
+        data.display_name == get(userPath).data.display_name &&
+        data.updated_at == request.time;
+    }
+
+    function validBoostCreate() {
+      let data = request.resource.data;
+      let recipientPath = /databases/$(database)/documents/users/$(data.recipient_id);
+      let catalogPath = /databases/$(database)/documents/catalog/$(data.item_id);
+      return activeUser() &&
+        data.keys().hasAll([
+          'sender_id', 'sender_name', 'recipient_id', 'recipient_name',
+          'member_ids', 'item_id', 'item_name', 'image_asset', 'message',
+          'preset', 'protocol', 'status', 'is_secret', 'bundle_id',
+          'created_at', 'updated_at', 'expires_at', 'redeemed_at',
+          'declined_at', 'order_id'
+        ]) &&
+        data.keys().hasOnly([
+          'sender_id', 'sender_name', 'recipient_id', 'recipient_name',
+          'member_ids', 'item_id', 'item_name', 'image_asset', 'message',
+          'preset', 'protocol', 'status', 'is_secret', 'bundle_id',
+          'created_at', 'updated_at', 'expires_at', 'redeemed_at',
+          'declined_at', 'order_id'
+        ]) &&
+        data.sender_id == request.auth.uid &&
+        data.sender_name == ownProfile().data.display_name &&
+        data.recipient_id is string &&
+        data.recipient_id != request.auth.uid &&
+        exists(recipientPath) &&
+        get(recipientPath).data.active == true &&
+        data.recipient_name == get(recipientPath).data.display_name &&
+        data.member_ids is list &&
+        data.member_ids.size() == 2 &&
+        data.member_ids.hasAll([data.sender_id, data.recipient_id]) &&
+        data.member_ids.hasOnly([data.sender_id, data.recipient_id]) &&
+        data.item_id is string &&
+        exists(catalogPath) &&
+        get(catalogPath).data.is_active == true &&
+        get(catalogPath).data.inventory_available == true &&
+        data.item_name == get(catalogPath).data.name &&
+        data.image_asset == get(catalogPath).data.image_asset &&
+        data.message is string &&
+        data.message.size() <= 120 &&
+        data.preset in [
+          'kindness', 'make_the_logo_bigger',
+          'meeting_could_be_an_email', '4_59_pm_bribe',
+          'brainstorming_bs_mode', 'creative_sos'
+        ] &&
+        data.protocol in ['solo', 'social', 'midnight', 'team_bundle'] &&
+        data.status == 'sent' &&
+        data.is_secret is bool &&
+        data.bundle_id is string &&
+        data.bundle_id.size() <= 80 &&
+        (
+          (data.protocol == 'solo' && data.bundle_id == '') ||
+          (data.protocol != 'solo' && data.bundle_id.size() > 0)
+        ) &&
+        data.created_at == request.time &&
+        data.updated_at == request.time &&
+        data.expires_at is timestamp &&
+        data.expires_at > request.time &&
+        data.redeemed_at == null &&
+        data.declined_at == null &&
+        data.order_id == '';
+    }
+
+    function validBoostRedeem(boostId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let orderPath = /databases/$(database)/documents/orders/$(after.order_id);
+      return activeUser() &&
+        request.auth.uid == before.recipient_id &&
+        before.status == 'sent' &&
+        before.expires_at > request.time &&
+        after.status == 'redeemed' &&
+        after.order_id is string &&
+        after.order_id.size() > 0 &&
+        after.redeemed_at == request.time &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys().hasOnly([
+          'status', 'order_id', 'redeemed_at', 'updated_at'
+        ]) &&
+        existsAfter(orderPath) &&
+        getAfter(orderPath).data.source == 'culture_boost' &&
+        getAfter(orderPath).data.boost_id == boostId &&
+        getAfter(orderPath).data.user_id == request.auth.uid;
+    }
+
+    function validBoostDecline() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return activeUser() &&
+        request.auth.uid == before.recipient_id &&
+        before.status == 'sent' &&
+        after.status == 'declined' &&
+        after.declined_at == request.time &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys().hasOnly([
+          'status', 'declined_at', 'updated_at'
+        ]);
+    }
+
+    function validCultureBoostLine(line, boost) {
+      return line is map &&
+        line.keys().hasAll([
+          'item_id', 'item_name', 'image_asset', 'quantity', 'size',
+          'variant', 'sugar', 'milk', 'temperature', 'note'
+        ]) &&
+        line.keys().hasOnly([
+          'item_id', 'item_name', 'image_asset', 'quantity', 'size',
+          'variant', 'sugar', 'milk', 'temperature', 'note'
+        ]) &&
+        line.item_id == boost.item_id &&
+        line.item_name == boost.item_name &&
+        line.image_asset == boost.image_asset &&
+        line.quantity == 1 &&
+        line.size is string &&
+        line.variant is string &&
+        line.sugar is string &&
+        line.milk is string &&
+        line.temperature is string &&
+        line.note is string &&
+        line.note.size() <= 120;
+    }
+
+    function validCultureBoostOrderCreate(orderId) {
+      let data = request.resource.data;
+      let boostPath = /databases/$(database)/documents/boosts/$(data.boost_id);
+      let boost = getAfter(boostPath).data;
+      let catalogPath = /databases/$(database)/documents/catalog/$(boost.item_id);
+      return activeUser() &&
+        data.keys().hasAll([
+          'items', 'item_count', 'user_id', 'user_name', 'user_email',
+          'desk', 'status', 'priority', 'priority_rank', 'source', 'mood',
+          'scheduled_for', 'confirmed_present', 'emergency_reason',
+          'boost_id', 'boost_sender_id', 'boost_sender_name',
+          'boost_preset', 'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'items', 'item_count', 'user_id', 'user_name', 'user_email',
+          'desk', 'status', 'priority', 'priority_rank', 'source', 'mood',
+          'scheduled_for', 'confirmed_present', 'emergency_reason',
+          'boost_id', 'boost_sender_id', 'boost_sender_name',
+          'boost_preset', 'created_at', 'updated_at'
+        ]) &&
+        data.boost_id is string &&
+        data.boost_id.size() > 0 &&
+        existsAfter(boostPath) &&
+        boost.status == 'redeemed' &&
+        boost.recipient_id == request.auth.uid &&
+        boost.order_id == orderId &&
+        exists(catalogPath) &&
+        get(catalogPath).data.is_active == true &&
+        get(catalogPath).data.inventory_available == true &&
+        get(catalogPath).data.name == boost.item_name &&
+        get(catalogPath).data.image_asset == boost.image_asset &&
+        data.items is list &&
+        data.items.size() == 1 &&
+        validCultureBoostLine(data.items[0], boost) &&
+        data.item_count == 1 &&
+        data.user_id == request.auth.uid &&
+        data.user_name == ownProfile().data.display_name &&
+        data.user_name is string &&
+        data.user_name.size() > 0 &&
+        data.user_name.size() <= 80 &&
+        data.user_email == request.auth.token.email &&
+        data.desk is string &&
+        data.desk.size() <= 80 &&
+        data.status == 'pending' &&
+        data.priority == 'standard' &&
+        data.priority_rank == 3 &&
+        data.source == 'culture_boost' &&
+        data.mood == 'chilling' &&
+        data.scheduled_for == null &&
+        data.confirmed_present == false &&
+        data.emergency_reason == '' &&
+        data.boost_sender_id == boost.sender_id &&
+        data.boost_sender_name == boost.sender_name &&
+        data.boost_preset == boost.preset &&
+        data.created_at == request.time &&
+        data.updated_at == request.time;
+    }
+
+    function validWishlistCreate() {
+      let data = request.resource.data;
+      return activeUser() &&
+        data.keys().hasAll([
+          'title', 'note', 'category', 'creator_id', 'creator_name',
+          'status', 'voter_ids', 'vote_count', 'created_at', 'updated_at',
+          'archived_at'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'note', 'category', 'creator_id', 'creator_name',
+          'status', 'voter_ids', 'vote_count', 'created_at', 'updated_at',
+          'archived_at'
+        ]) &&
+        data.title is string &&
+        data.title.size() >= 3 &&
+        data.title.size() <= 80 &&
+        data.note is string &&
+        data.note.size() <= 180 &&
+        data.category in ['pantry', 'culture', 'comfort', 'wildcard'] &&
+        data.creator_id == request.auth.uid &&
+        data.creator_name == ownProfile().data.display_name &&
+        data.status == 'open' &&
+        data.voter_ids is list &&
+        data.voter_ids.size() == 0 &&
+        data.vote_count == 0 &&
+        data.created_at == request.time &&
+        data.updated_at == request.time &&
+        data.archived_at == null;
+    }
+
+    function validWishlistVote() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let added =
+        after.voter_ids.size() == before.voter_ids.size() + 1 &&
+        after.voter_ids.hasAll(before.voter_ids) &&
+        request.auth.uid in after.voter_ids &&
+        !(request.auth.uid in before.voter_ids);
+      let removed =
+        after.voter_ids.size() == before.voter_ids.size() - 1 &&
+        before.voter_ids.hasAll(after.voter_ids) &&
+        request.auth.uid in before.voter_ids &&
+        !(request.auth.uid in after.voter_ids);
+      return activeUser() &&
+        before.status == 'open' &&
+        after.voter_ids is list &&
+        after.voter_ids.size() <= 200 &&
+        after.vote_count == after.voter_ids.size() &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys()
+          .hasOnly(['voter_ids', 'vote_count', 'updated_at']) &&
+        (added || removed);
+    }
+
+    function validWishlistArchive() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return activeUser() &&
+        (request.auth.uid == before.creator_id || isAdmin()) &&
+        before.status == 'open' &&
+        after.status == 'archived' &&
+        after.archived_at == request.time &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys()
+          .hasOnly(['status', 'archived_at', 'updated_at']);
+    }
+
+    function validDailyPollCreate(pollId) {
+      let data = request.resource.data;
+      return isAdmin() &&
+        data.keys().hasAll([
+          'day_key', 'question', 'option_ids', 'option_labels', 'status',
+          'created_by', 'closes_at', 'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'day_key', 'question', 'option_ids', 'option_labels', 'status',
+          'created_by', 'closes_at', 'created_at', 'updated_at'
+        ]) &&
+        data.day_key == pollId &&
+        data.question is string &&
+        data.question.size() >= 5 &&
+        data.question.size() <= 120 &&
+        data.option_ids is list &&
+        data.option_ids.size() == 3 &&
+        data.option_ids.hasAll(['a', 'b', 'c']) &&
+        data.option_ids.hasOnly(['a', 'b', 'c']) &&
+        data.option_labels is map &&
+        data.option_labels.keys().hasAll(['a', 'b', 'c']) &&
+        data.option_labels.keys().hasOnly(['a', 'b', 'c']) &&
+        data.option_labels.a is string &&
+        data.option_labels.a.size() > 0 &&
+        data.option_labels.a.size() <= 80 &&
+        data.option_labels.b is string &&
+        data.option_labels.b.size() > 0 &&
+        data.option_labels.b.size() <= 80 &&
+        data.option_labels.c is string &&
+        data.option_labels.c.size() > 0 &&
+        data.option_labels.c.size() <= 80 &&
+        data.status == 'open' &&
+        data.created_by == request.auth.uid &&
+        data.closes_at is timestamp &&
+        data.closes_at > request.time &&
+        data.created_at == request.time &&
+        data.updated_at == request.time;
+    }
+
+    function validPollVoteCreate(pollId, voterId) {
+      let data = request.resource.data;
+      let poll = get(/databases/$(database)/documents/polls/$(pollId)).data;
+      return activeUser() &&
+        voterId == request.auth.uid &&
+        poll.status == 'open' &&
+        poll.closes_at > request.time &&
+        data.keys().hasAll(['user_id', 'option_id', 'created_at', 'updated_at']) &&
+        data.keys().hasOnly(['user_id', 'option_id', 'created_at', 'updated_at']) &&
+        data.user_id == request.auth.uid &&
+        data.option_id in poll.option_ids &&
+        data.created_at == request.time &&
+        data.updated_at == request.time;
+    }
+
+    function validPollVoteUpdate(pollId, voterId) {
+      let after = request.resource.data;
+      let poll = get(/databases/$(database)/documents/polls/$(pollId)).data;
+      return activeUser() &&
+        voterId == request.auth.uid &&
+        resource.data.user_id == request.auth.uid &&
+        poll.status == 'open' &&
+        poll.closes_at > request.time &&
+        after.option_id in poll.option_ids &&
+        after.updated_at == request.time &&
+        after.diff(resource.data).affectedKeys()
+          .hasOnly(['option_id', 'updated_at']);
+    }
+
+    function validRouletteCreate() {
+      let data = request.resource.data;
+      return activeUser() &&
+        data.keys().hasAll([
+          'host_id', 'host_name', 'status', 'participant_ids',
+          'participant_names', 'winner_id', 'winner_name', 'created_at',
+          'updated_at', 'closes_at', 'spun_at'
+        ]) &&
+        data.keys().hasOnly([
+          'host_id', 'host_name', 'status', 'participant_ids',
+          'participant_names', 'winner_id', 'winner_name', 'created_at',
+          'updated_at', 'closes_at', 'spun_at'
+        ]) &&
+        data.host_id == request.auth.uid &&
+        data.host_name == ownProfile().data.display_name &&
+        data.status == 'open' &&
+        data.participant_ids is list &&
+        data.participant_ids.size() == 1 &&
+        data.participant_ids[0] == request.auth.uid &&
+        data.participant_names is map &&
+        data.participant_names.keys().hasOnly([request.auth.uid]) &&
+        data.participant_names[request.auth.uid] == ownProfile().data.display_name &&
+        data.winner_id == '' &&
+        data.winner_name == '' &&
+        data.created_at == request.time &&
+        data.updated_at == request.time &&
+        data.closes_at is timestamp &&
+        data.closes_at > request.time &&
+        data.spun_at == null;
+    }
+
+    function validRouletteRosterUpdate() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let added =
+        after.participant_ids.size() == before.participant_ids.size() + 1 &&
+        after.participant_ids.hasAll(before.participant_ids) &&
+        request.auth.uid in after.participant_ids &&
+        !(request.auth.uid in before.participant_ids) &&
+        after.participant_names[request.auth.uid] == ownProfile().data.display_name;
+      let removed =
+        request.auth.uid != before.host_id &&
+        after.participant_ids.size() == before.participant_ids.size() - 1 &&
+        before.participant_ids.hasAll(after.participant_ids) &&
+        request.auth.uid in before.participant_ids &&
+        !(request.auth.uid in after.participant_ids) &&
+        !(request.auth.uid in after.participant_names.keys());
+      return activeUser() &&
+        before.status == 'open' &&
+        before.closes_at > request.time &&
+        after.participant_ids is list &&
+        after.participant_ids.size() >= 1 &&
+        after.participant_ids.size() <= 20 &&
+        after.participant_names is map &&
+        after.participant_names.keys().hasAll(after.participant_ids) &&
+        after.participant_names.keys().hasOnly(after.participant_ids) &&
+        after.participant_names.diff(before.participant_names).affectedKeys()
+          .hasOnly([request.auth.uid]) &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys().hasOnly([
+          'participant_ids', 'participant_names', 'updated_at'
+        ]) &&
+        (added || removed);
+    }
+
+    function validRouletteSpin() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return activeUser() &&
+        (request.auth.uid == before.host_id || isAdmin()) &&
+        before.status == 'open' &&
+        before.closes_at > request.time &&
+        before.participant_ids.size() >= 2 &&
+        after.status == 'spun' &&
+        after.winner_id in before.participant_ids &&
+        after.winner_name == before.participant_names[after.winner_id] &&
+        after.spun_at == request.time &&
+        after.updated_at == request.time &&
+        after.diff(before).affectedKeys().hasOnly([
+          'status', 'winner_id', 'winner_name', 'spun_at', 'updated_at'
+        ]);
+    }
+
+    function validCultureRecap(recapId) {
+      let data = request.resource.data;
+      return isAdmin() &&
+        data.keys().hasAll([
+          'week_key', 'boosts_sent', 'boosts_redeemed', 'wishlist_ideas',
+          'wishlist_votes', 'polls', 'poll_votes', 'roulette_spins',
+          'participants', 'updated_by', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'week_key', 'boosts_sent', 'boosts_redeemed', 'wishlist_ideas',
+          'wishlist_votes', 'polls', 'poll_votes', 'roulette_spins',
+          'participants', 'updated_by', 'updated_at'
+        ]) &&
+        data.week_key == recapId &&
+        data.boosts_sent is int && data.boosts_sent >= 0 &&
+        data.boosts_redeemed is int && data.boosts_redeemed >= 0 &&
+        data.wishlist_ideas is int && data.wishlist_ideas >= 0 &&
+        data.wishlist_votes is int && data.wishlist_votes >= 0 &&
+        data.polls is int && data.polls >= 0 &&
+        data.poll_votes is int && data.poll_votes >= 0 &&
+        data.roulette_spins is int && data.roulette_spins >= 0 &&
+        data.participants is int && data.participants >= 0 &&
+        data.updated_by == request.auth.uid &&
+        data.updated_at == request.time;
+    }
+
+    function validEmployeePriority(data) {
+      return
+        (
+          data.priority == 'standard' &&
+          data.priority_rank == 3 &&
+          data.coins_spent == 0 &&
+          data.scheduled_for == null &&
+          data.confirmed_present == false &&
+          data.emergency_reason == ''
+        ) ||
+        (
+          data.priority == 'scheduled' &&
+          data.priority_rank == 2 &&
+          data.coins_spent == 0 &&
+          data.scheduled_for is timestamp &&
+          data.scheduled_for > request.time &&
+          data.confirmed_present == true &&
+          data.emergency_reason == ''
+        ) ||
+        (
+          data.priority == 'emergency' &&
+          data.priority_rank == 1 &&
+          data.coins_spent == 0 &&
+          data.scheduled_for == null &&
+          data.confirmed_present == false &&
+          data.emergency_reason is string &&
+          data.emergency_reason.size() >= 5 &&
+          data.emergency_reason.size() <= 80
+        ) ||
+        (
+          data.priority == 'boosted' &&
+          data.priority_rank == 2 &&
+          data.coins_spent == 50 &&
+          data.scheduled_for == null &&
+          data.confirmed_present == false &&
+          data.emergency_reason == ''
+        );
+    }
+
+    function validCoinBoost(data) {
+      let walletPath = /databases/$(database)/documents/fomo_wallets/$(request.auth.uid);
+      return data.priority != 'boosted' ||
+        (
+          exists(walletPath) &&
+          existsAfter(walletPath) &&
+          get(walletPath).data.user_id == request.auth.uid &&
+          getAfter(walletPath).data.user_id == request.auth.uid &&
+          getAfter(walletPath).data.balance == get(walletPath).data.balance - 50 &&
+          getAfter(walletPath).data.lifetime_earned == get(walletPath).data.lifetime_earned
+        );
+    }
+
+    function validFuelOrderCreate() {
+      let data = request.resource.data;
+      return
+        data.keys().hasAll([
+          'items', 'item_count', 'user_id', 'user_name', 'user_email',
+          'status', 'priority', 'priority_rank', 'source', 'mood',
+          'desk', 'scheduled_for', 'confirmed_present', 'emergency_reason',
+          'song_request', 'coins_spent', 'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'items', 'item_count', 'user_id', 'user_name', 'user_email',
+          'status', 'priority', 'priority_rank', 'source', 'mood',
+          'desk', 'scheduled_for', 'confirmed_present', 'emergency_reason',
+          'song_request', 'coins_spent', 'created_at', 'updated_at'
+        ]) &&
+        data.items is list &&
+        data.items.size() > 0 &&
+        data.items.size() <= 20 &&
+        data.item_count is int &&
+        data.item_count > 0 &&
+        data.item_count <= 50 &&
+        data.user_id == request.auth.uid &&
+        data.user_name is string &&
+        data.user_name.size() > 0 &&
+        data.user_name.size() <= 80 &&
+        data.user_email is string &&
+        data.user_email == request.auth.token.email &&
+        data.desk is string &&
+        data.desk.size() <= 80 &&
+        data.confirmed_present is bool &&
+        data.emergency_reason is string &&
+        data.song_request is string &&
+        data.song_request.size() <= 80 &&
+        data.coins_spent is int &&
+        data.coins_spent >= 0 &&
+        data.coins_spent <= 50 &&
+        data.status == 'pending' &&
+        data.source == 'employee_app' &&
+        data.mood in ['focus', 'exhausted', 'chilling'] &&
+        data.created_at == request.time &&
+        data.updated_at == request.time &&
+        validEmployeePriority(data) &&
+        validCoinBoost(data);
+    }
+
+    function validHospitalityPriority(data) {
+      return
+        (
+          data.vip == true &&
+          data.priority == 'vip' &&
+          data.priority_rank == 0
+        ) ||
+        (
+          data.vip == false &&
+          data.scheduled_for is timestamp &&
+          data.priority == 'scheduled' &&
+          data.priority_rank == 2
+        ) ||
+        (
+          data.vip == false &&
+          data.scheduled_for == null &&
+          data.priority == 'standard' &&
+          data.priority_rank == 3
+        );
+    }
+
+    function validHospitalitySessionLink(data, orderId) {
+      let path = /databases/$(database)/documents/guest_sessions/$(data.guest_session_id);
+      let session = getAfter(path);
+      return existsAfter(path) &&
+        session.data.host_uid == request.auth.uid &&
+        session.data.guest_name == data.guest_name &&
+        session.data.guest_language == data.guest_language &&
+        session.data.guest_count == data.guest_count &&
+        session.data.room == data.room &&
+        session.data.allergies == data.allergies &&
+        session.data.vip == data.vip &&
+        session.data.boardroom == data.boardroom &&
+        session.data.no_knock == data.no_knock &&
+        session.data.leave_quietly == data.leave_quietly &&
+        (
+          data.service_protocol == 'celebration' ||
+          session.data.deep_focus == data.deep_focus
+        ) &&
+        (
+          (
+            data.service_protocol == 'refill' &&
+            data.package_protocol == session.data.service_protocol
+          ) ||
+          (
+            data.service_protocol != 'refill' &&
+            data.package_protocol == data.service_protocol
+          )
+        ) &&
+        session.data.expires_at > request.time &&
+        (
+          (
+            data.service_protocol in ['refill', 'celebration'] &&
+            session.data.status == 'checked_in'
+          ) ||
+          (
+            data.service_protocol == session.data.service_protocol &&
+            session.data.initial_order_id == orderId &&
+            data.scheduled_for == session.data.scheduled_for &&
+            session.data.status in ['scheduled', 'checked_in']
+          )
+        );
+    }
+
+    function validHospitalityOrderCreate(orderId) {
+      let data = request.resource.data;
+      return
+        data.keys().hasAll([
+          'items', 'item_count', 'user_id', 'user_name', 'user_email',
+          'host_name', 'desk', 'status', 'priority', 'priority_rank',
+          'source', 'guest_session_id', 'guest_name', 'guest_language',
+          'guest_count', 'allergies', 'room', 'service_protocol',
+          'package_protocol', 'queue_lane', 'vip', 'boardroom',
+          'deep_focus', 'no_knock', 'leave_quietly', 'scheduled_for',
+          'confirmed_present', 'emergency_reason', 'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'items', 'item_count', 'user_id', 'user_name', 'user_email',
+          'host_name', 'desk', 'status', 'priority', 'priority_rank',
+          'source', 'guest_session_id', 'guest_name', 'guest_language',
+          'guest_count', 'allergies', 'room', 'service_protocol',
+          'package_protocol', 'queue_lane', 'vip', 'boardroom',
+          'deep_focus', 'no_knock', 'leave_quietly', 'scheduled_for',
+          'confirmed_present', 'emergency_reason', 'created_at', 'updated_at'
+        ]) &&
+        data.items is list &&
+        data.items.size() > 0 &&
+        data.items.size() <= 20 &&
+        data.item_count is int &&
+        data.item_count > 0 &&
+        data.item_count <= 50 &&
+        data.user_id == request.auth.uid &&
+        data.user_name is string &&
+        data.user_name.size() >= 2 &&
+        data.user_name.size() <= 80 &&
+        data.user_email is string &&
+        data.user_email == request.auth.token.email &&
+        data.host_name is string &&
+        data.host_name.size() > 0 &&
+        data.host_name.size() <= 80 &&
+        data.guest_session_id is string &&
+        data.guest_session_id.size() > 0 &&
+        data.guest_name == data.user_name &&
+        data.guest_language in ['english', 'arabic', 'french'] &&
+        data.guest_count is int &&
+        data.guest_count >= 1 &&
+        data.guest_count <= 10 &&
+        data.allergies is string &&
+        data.allergies.size() <= 160 &&
+        data.room is string &&
+        data.room.size() > 0 &&
+        data.room.size() <= 80 &&
+        data.desk == data.room &&
+        data.service_protocol in [
+          'welcome', 'boardroom', 'onboarding', 'pitch_win', 'deep_focus',
+          'refill', 'celebration'
+        ] &&
+        data.package_protocol in [
+          'welcome', 'boardroom', 'onboarding', 'pitch_win', 'deep_focus',
+          'celebration'
+        ] &&
+        data.queue_lane in ['standard', 'vip', 'celebration'] &&
+        (
+          (data.service_protocol == 'celebration' && data.queue_lane == 'celebration') ||
+          (data.service_protocol != 'celebration' && data.queue_lane != 'celebration')
+        ) &&
+        data.vip is bool &&
+        data.boardroom is bool &&
+        data.deep_focus is bool &&
+        data.no_knock is bool &&
+        data.leave_quietly is bool &&
+        data.confirmed_present is bool &&
+        data.emergency_reason == '' &&
+        data.status == 'pending' &&
+        data.source == 'hospitality_app' &&
+        data.created_at == request.time &&
+        data.updated_at == request.time &&
+        (
+          (data.scheduled_for == null && data.confirmed_present == true) ||
+          (
+            data.scheduled_for is timestamp &&
+            data.scheduled_for > request.time &&
+            data.confirmed_present == false
+          )
+        ) &&
+        validHospitalityPriority(data) &&
+        validHospitalitySessionLink(data, orderId);
+    }
+
+    function validGuestSessionCreate() {
+      let data = request.resource.data;
+      return
+        data.keys().hasAll([
+          'host_uid', 'host_name', 'host_email', 'guest_name',
+          'guest_language', 'room', 'guest_count', 'allergies',
+          'service_protocol', 'status', 'access_code', 'expires_at',
+          'scheduled_for', 'vip', 'boardroom', 'deep_focus', 'no_knock',
+          'leave_quietly', 'initial_order_id', 'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'host_uid', 'host_name', 'host_email', 'guest_name',
+          'guest_language', 'room', 'guest_count', 'allergies',
+          'service_protocol', 'status', 'access_code', 'expires_at',
+          'scheduled_for', 'vip', 'boardroom', 'deep_focus', 'no_knock',
+          'leave_quietly', 'initial_order_id', 'created_at', 'updated_at'
+        ]) &&
+        data.host_uid == request.auth.uid &&
+        data.host_email is string &&
+        data.host_email == request.auth.token.email &&
+        data.host_name is string &&
+        data.host_name.size() > 0 &&
+        data.host_name.size() <= 80 &&
+        data.guest_name is string &&
+        data.guest_name.size() >= 2 &&
+        data.guest_name.size() <= 80 &&
+        data.guest_language in ['english', 'arabic', 'french'] &&
+        data.room is string &&
+        data.room.size() > 0 &&
+        data.room.size() <= 80 &&
+        data.guest_count is int &&
+        data.guest_count >= 1 &&
+        data.guest_count <= 10 &&
+        data.allergies is string &&
+        data.allergies.size() <= 160 &&
+        data.service_protocol in [
+          'welcome', 'boardroom', 'onboarding', 'pitch_win', 'deep_focus'
+        ] &&
+        data.access_code is string &&
+        data.access_code.size() == 8 &&
+        data.expires_at is timestamp &&
+        data.expires_at > request.time &&
+        data.vip is bool &&
+        data.boardroom is bool &&
+        data.deep_focus is bool &&
+        data.no_knock is bool &&
+        data.leave_quietly is bool &&
+        data.initial_order_id is string &&
+        data.initial_order_id.size() > 0 &&
+        data.created_at == request.time &&
+        data.updated_at == request.time &&
+        (
+          (
+            data.scheduled_for == null &&
+            data.status == 'checked_in'
+          ) ||
+          (
+            data.scheduled_for is timestamp &&
+            data.scheduled_for > request.time &&
+            data.status == 'scheduled'
+          )
+        );
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if signedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.email == request.auth.token.email &&
+        request.resource.data.role == 'employee' &&
+        request.resource.data.active == false;
+
+      allow update: if isAdmin() &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.email == resource.data.email &&
+        validRole(request.resource.data.role) &&
+        request.resource.data.active is bool &&
+        (
+          request.auth.uid != userId ||
+          (
+            request.resource.data.role == resource.data.role &&
+            request.resource.data.active == resource.data.active
+          )
+        );
+
+      allow update: if signedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['display_name', 'desk', 'updated_at']) &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.active == resource.data.active;
+
+      allow delete: if isAdmin() && request.auth.uid != userId;
+    }
+
+    match /catalog/{itemId} {
+      allow read: if activeUser() || guestAccessActive();
+      allow create, update: if isAdmin() && validCatalogItem();
+      allow delete: if isAdmin();
+
+      // Pantry may publish only the employee-safe availability flag. Raw stock
+      // counts remain in /ingredients and never become employee-readable.
+      allow update: if isPantryStaff() &&
+        request.resource.data.inventory_available is bool &&
+        request.resource.data.updated_at == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['inventory_available', 'updated_at']);
+    }
+
+    match /ingredients/{ingredientId} {
+      allow read: if isPantryStaff();
+      allow create: if isAdmin() && validIngredientStock();
+      allow update: if isPantryStaff() && validIngredientStock();
+      allow delete: if isAdmin();
+    }
+
+    // Safe, minimal directory used by Culture Lab. Email, desk, role and stock
+    // data remain in their protected collections and are never copied here.
+    match /culture_members/{memberId} {
+      allow read: if activeUser();
+      allow create, update: if
+        (request.auth.uid == memberId || isAdmin()) &&
+        validCultureMember(memberId);
+      allow delete: if isAdmin() ||
+        (activeUser() && request.auth.uid == memberId);
+    }
+
+    match /boosts/{boostId} {
+      allow read: if activeUser() &&
+        (request.auth.uid in resource.data.member_ids || isAdmin());
+      allow create: if validBoostCreate();
+      allow update: if validBoostRedeem(boostId) || validBoostDecline();
+      allow delete: if isAdmin();
+    }
+
+    match /wishlist/{ideaId} {
+      allow read: if activeUser();
+      allow create: if validWishlistCreate();
+      allow update: if validWishlistVote() || validWishlistArchive();
+      allow delete: if isAdmin();
+    }
+
+    match /polls/{pollId} {
+      allow read: if activeUser();
+      // Poll publication belongs to the scheduled backend in 6.1. Clients,
+      // including Admin UI, can only vote in the scoped subcollection below.
+      allow create, update, delete: if false;
+
+      match /votes/{voterId} {
+        allow read: if activeUser();
+        allow create: if validPollVoteCreate(pollId, voterId);
+        allow update: if validPollVoteUpdate(pollId, voterId);
+        allow delete: if activeUser() &&
+          voterId == request.auth.uid &&
+          resource.data.user_id == request.auth.uid &&
+          get(/databases/$(database)/documents/polls/$(pollId)).data.status == 'open' &&
+          get(/databases/$(database)/documents/polls/$(pollId)).data.closes_at > request.time;
+      }
+    }
+
+    match /roulette_rounds/{roundId} {
+      allow read: if activeUser();
+      allow create: if validRouletteCreate();
+      allow update: if validRouletteRosterUpdate() || validRouletteSpin();
+      allow delete: if isAdmin();
+    }
+
+    match /culture_recaps/{recapId} {
+      allow read: if activeUser();
+      // Aggregate recaps are written by the scheduled backend only.
+      allow create, update, delete: if false;
+    }
+
+    // FCM registration tokens are write-only from the signed-in device. No
+    // client, including Admin UI, can enumerate another member's devices.
+    match /notification_tokens/{tokenId} {
+      allow read: if false;
+
+      allow create, update: if activeUser() &&
+        tokenId.matches('^[a-f0-9]{64}$') &&
+        request.resource.data.keys().hasAll([
+          'user_id', 'token', 'platform', 'active', 'release', 'updated_at'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'user_id', 'token', 'platform', 'active', 'release', 'updated_at'
+        ]) &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.token is string &&
+        request.resource.data.token.size() >= 20 &&
+        request.resource.data.token.size() <= 4096 &&
+        request.resource.data.platform in [
+          'android', 'iOS', 'macOS', 'windows', 'linux', 'fuchsia', 'web'
+        ] &&
+        request.resource.data.active == true &&
+        request.resource.data.release == '7.0.0' &&
+        request.resource.data.updated_at == request.time;
+
+      allow delete: if activeUser() &&
+        resource.data.user_id == request.auth.uid;
+    }
+
+    match /orders/{orderId} {
+      allow create: if activeUser() &&
+        (
+          validFuelOrderCreate() ||
+          validHospitalityOrderCreate(orderId) ||
+          validCultureBoostOrderCreate(orderId)
+        );
+
+      allow read: if activeUser() &&
+        (resource.data.user_id == request.auth.uid || isPantryStaff());
+
+      allow read: if guestAccessFor(resource.data.guest_session_id) &&
+        resource.data.user_id == request.auth.uid &&
+        resource.data.source == 'guest_qr';
+
+      allow update: if isPantryStaff() &&
+        request.resource.data.handled_by == request.auth.uid &&
+        request.resource.data.updated_at == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'handled_by', 'updated_at']) &&
+        (
+          (resource.data.status == 'pending' && request.resource.data.status == 'preparing') ||
+          (resource.data.status == 'preparing' && request.resource.data.status == 'on_the_way') ||
+          (resource.data.status == 'on_the_way' && request.resource.data.status == 'served')
+        );
+
+      allow update: if activeUser() &&
+        resource.data.user_id == request.auth.uid &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status == 'cancelled' &&
+        request.resource.data.updated_at == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updated_at']);
+
+      allow delete: if isAdmin();
+    }
+
+    match /fomo_wallets/{userId} {
+      allow read: if activeUser() && request.auth.uid == userId;
+
+      allow create: if activeUser() &&
+        request.auth.uid == userId &&
+        request.resource.data.keys().hasAll([
+          'user_id', 'balance', 'lifetime_earned', 'created_at', 'updated_at'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'user_id', 'balance', 'lifetime_earned', 'created_at', 'updated_at'
+        ]) &&
+        request.resource.data.user_id == userId &&
+        request.resource.data.balance == 100 &&
+        request.resource.data.lifetime_earned == 100 &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.updated_at == request.time;
+
+      allow update: if activeUser() &&
+        request.auth.uid == userId &&
+        resource.data.user_id == userId &&
+        request.resource.data.user_id == userId &&
+        request.resource.data.balance is int &&
+        request.resource.data.balance >= 0 &&
+        request.resource.data.balance == resource.data.balance - 50 &&
+        request.resource.data.lifetime_earned == resource.data.lifetime_earned &&
+        request.resource.data.updated_at == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['balance', 'updated_at']);
+
+      allow delete: if false;
+    }
+
+    match /agency_mood_daily/{dayId} {
+      allow read: if activeUser();
+      allow create, update, delete: if false;
+    }
+
+    // These documents are server-only idempotency and rate-limit details.
+    match /agency_mood_events/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /fomo_coin_rewards/{rewardId} {
+      allow read, write: if false;
+    }
+
+    match /office_guest_starts/{userId} {
+      allow read, write: if false;
+    }
+
+    match /group_runs/{runId} {
+      allow read: if activeUser();
+      allow create: if activeUser() && validGroupRunCreate();
+
+      // A member can atomically add or remove only their own UID from the
+      // roster while the order window is open.
+      allow update: if validRunRosterUpdate(runId);
+
+      // Shared receipt data and final locking belong to the run captain. Admin
+      // is a recovery path, not a way to edit another member's order.
+      allow update: if validRunCostUpdate(runId) ||
+        validRunLock(runId) ||
+        validRunCancel(runId) ||
+        validRunPaymentProgress(runId);
+
+      match /participants/{participantId} {
+        allow read: if activeUser();
+        allow create: if validParticipantCreate(runId, participantId);
+        allow update: if validParticipantOrderUpdate(runId, participantId) ||
+          validParticipantSettlement(runId, participantId) ||
+          validParticipantPayment(runId, participantId);
+        allow delete: if validParticipantDelete(runId, participantId);
+      }
+    }
+
+    match /guest_sessions/{sessionId} {
+      allow create: if activeUser() && validGuestSessionCreate();
+
+      allow get: if activeUser() &&
+        (resource.data.host_uid == request.auth.uid || isPantryStaff());
+
+      allow list: if isPantryStaff() ||
+        (activeUser() && resource.data.host_uid == request.auth.uid);
+
+      allow update: if activeUser() &&
+        (resource.data.host_uid == request.auth.uid || isPantryStaff()) &&
+        request.resource.data.handled_by == request.auth.uid &&
+        request.resource.data.updated_at == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'handled_by', 'updated_at']) &&
+        (
+          (
+            resource.data.status == 'scheduled' &&
+            request.resource.data.status in ['checked_in', 'cancelled']
+          ) ||
+          (
+            resource.data.status == 'checked_in' &&
+            request.resource.data.status in ['completed', 'cancelled']
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    match /rooms/{roomId} {
+      allow read: if activeUser();
+
+      allow create, update: if isAdmin() &&
+        request.resource.data.keys().hasAll([
+          'name', 'sort_order', 'is_boardroom', 'is_active', 'updated_at'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'name', 'sort_order', 'is_boardroom', 'is_active', 'updated_at'
+        ]) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 80 &&
+        request.resource.data.sort_order is int &&
+        request.resource.data.is_boardroom is bool &&
+        request.resource.data.is_active is bool &&
+        request.resource.data.updated_at == request.time;
+
+      allow delete: if isAdmin();
+    }
+
+    // Milestone 1 compatibility. Existing prototype data remains readable and
+    // serviceable until the one-time production migration to /orders is run.
+    match /inventory/{itemId} {
+      allow read: if isPantryStaff();
+      allow create, update: if isPantryStaff() && request.resource.data.is_available is bool;
+      allow delete: if isAdmin();
+    }
+
+    match /pending_orders/{orderId} {
+      allow create: if activeUser() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.user_email == request.auth.token.email &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.priority == 'standard' &&
+        request.resource.data.source == 'employee_app';
+
+      allow read: if activeUser() &&
+        (resource.data.user_id == request.auth.uid || isPantryStaff());
+
+      allow update: if isPantryStaff() &&
+        request.resource.data.handled_by == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'handled_by', 'updated_at']) &&
+        (
+          (resource.data.status == 'pending' && request.resource.data.status == 'preparing') ||
+          (resource.data.status == 'preparing' && request.resource.data.status == 'on_the_way') ||
+          (resource.data.status == 'on_the_way' && request.resource.data.status == 'served')
+        );
+
+      allow update: if activeUser() &&
+        resource.data.user_id == request.auth.uid &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status == 'cancelled' &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updated_at']);
+
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
